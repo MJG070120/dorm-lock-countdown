@@ -47,7 +47,7 @@ GitHub Pages 只能托管静态文件，不能安全地保存服务端密码。�
 }
 ```
 
-只改 `lockTime` 即可（24 小时制 `HH:MM`，北京时间）。页面优先读取同源发布文件 `config.json`（带防缓存参数），读取失败时才回退到 GitHub raw 地址；GitHub Pages 需要完成一次构建，更新通常会在约半分钟内可见，CDN 缓存最长可能延迟几分钟。
+只改 `lockTime` 即可（24 小时制 `HH:MM`，北京时间）。**访客首次打开页面时会直接读取 GitHub Contents API 的最新配置**，因此管理员保存后新打开的访客无需刷新、也不用等 Pages 重新构建；之后页面定时刷新状态时读取同源 `config.json`，失败时回退 GitHub raw 地址和兜底默认值。GitHub 未登录 API 每个 IP 每小时有 60 次额度，超出时会自动回退到 Pages 配置（等构建完成后同样是最新值）。
 
 ## 本地预览
 

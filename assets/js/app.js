@@ -468,6 +468,44 @@
     return config;
   }
 
+  /**
+   * 访客首次打开页面时直接读取 GitHub Contents API。
+   * Pages 的 config.json 带 max-age=600，且管理员保存后还要等 Pages 重新构建；
+   * API 读取的是 main 分支最新提交，不用等构建，访客不用刷新就能拿到新时间。
+   */
+  async function fetchPublicConfigFromApi() {
+    const endpoint = `/repos/${SITE.owner}/${SITE.repo}/contents/${SITE.configPath}?ref=${encodeURIComponent(SITE.branch)}`;
+    const url = `https://api.github.com${endpoint}${endpoint.includes('?') ? '&' : '?'}cb=${Date.now()}`;
+    let response;
+    try {
+      response = await fetchWithTimeout(
+        url,
+        {
+          method: 'GET',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+          },
+        },
+        5000,
+      );
+    } catch (error) {
+      throw new Error('config_api_network');
+    }
+    if (!response.ok) throw new Error(`config_api_http_${response.status}`);
+
+    let data;
+    try {
+      data = await response.json();
+    } catch (error) {
+      throw new Error('config_api_json');
+    }
+    const config = configFromContents(data);
+    if (!config) throw new Error('config_api_invalid');
+    return config;
+  }
+
   async function syncSharedConfig(options) {
     const settings = options || {};
     if (state.syncInFlight || state.admin) return false;
@@ -477,10 +515,23 @@
 
     try {
       const cacheBust = Date.now();
-      try {
-        config = await fetchConfigFromUrl(`./${SITE.configPath}?cb=${cacheBust}`);
-      } catch (error) {
-        config = null;
+
+      if (settings.preferApi) {
+        const [apiResult, pagesResult] = await Promise.allSettled([
+          fetchPublicConfigFromApi(),
+          fetchConfigFromUrl(`./${SITE.configPath}?cb=${cacheBust}`),
+        ]);
+        if (apiResult.status === 'fulfilled') {
+          config = apiResult.value;
+        } else if (pagesResult.status === 'fulfilled') {
+          config = pagesResult.value;
+        }
+      } else {
+        try {
+          config = await fetchConfigFromUrl(`./${SITE.configPath}?cb=${cacheBust}`);
+        } catch (error) {
+          config = null;
+        }
       }
 
       if (!config) {
@@ -886,7 +937,7 @@
 
     applyConfig({ lockTime: DEFAULT_LOCK_TIME, updatedAt: null, updatedBy: null }, { announce: false });
     syncAdminDraftFromConfig();
-    syncSharedConfig({ announce: false });
+    syncSharedConfig({ announce: false, preferApi: true });
 
     const savedAdminToken = readAdminToken();
     if (savedAdminToken) restoreAdminSession();
