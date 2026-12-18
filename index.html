@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>寝室锁门倒计时</title>
+    <meta
+      name="description"
+      content="寝室锁门倒计时：以北京时间为准，设置每日锁门时间，展示精确到毫秒的倒计时。最后十分钟变红，到点显示：曾昭羲你别回来了。"
+    >
+    <meta name="theme-color" content="#07111c">
+    <meta name="color-scheme" content="dark">
+    <meta property="og:title" content="寝室锁门倒计时">
+    <meta property="og:description" content="曾昭羲同学请于倒计时结束前回寝。">
+    <meta property="og:type" content="website">
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+    <link rel="stylesheet" href="assets/css/style.css?v=20261218">
+    <script src="assets/js/time-core.js?v=20261218" defer></script>
+    <script src="assets/js/app.js?v=20261218" defer></script>
+  </head>
+  <body data-phase="calm">
+    <a class="skip-link" href="#countdownStage">直接看倒计时</a>
+
+    <div class="ambient" aria-hidden="true">
+      <div class="ambient__rings"></div>
+      <div class="ambient__moon"></div>
+      <div class="ambient__grid"></div>
+    </div>
+
+    <div class="page">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand__mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="1" y="1" width="38" height="38" rx="12" stroke="currentColor" stroke-opacity=".28" />
+              <path d="M13.5 30V12.8L26 9.5V30" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+              <path d="M10.5 30h19" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              <circle cx="22.3" cy="19.6" r="1.35" fill="currentColor" />
+            </svg>
+          </span>
+          <span class="brand__copy">
+            <span class="brand__cn">夜间门禁告示</span>
+            <span class="brand__en" lang="en">DORM CURFEW NOTICE</span>
+          </span>
+        </div>
+
+        <div class="live-clock" aria-label="当前北京时间">
+          <div class="live-clock__top">
+            <span>北京时间</span>
+            <span class="live-clock__zone" lang="en">UTC+8</span>
+          </div>
+          <time class="live-clock__time" id="beijingClock">00:00:00</time>
+          <span class="live-clock__date" id="beijingDate">----.--.-- · ---</span>
+        </div>
+      </header>
+
+      <noscript>
+        <p class="noscript">这个毫秒倒计时需要启用 JavaScript 才能运行。请在浏览器中允许 JavaScript 后刷新页面。</p>
+      </noscript>
+
+      <main class="main">
+        <section class="hero" aria-labelledby="pageTitle">
+          <div class="hero__head">
+            <div class="hero__title-wrap">
+              <p class="eyebrow">
+                <span class="eyebrow__line" aria-hidden="true"></span>
+                <span>夜间归寝提醒</span>
+                <span class="eyebrow__en" lang="en">AFTER-HOURS NOTICE</span>
+              </p>
+              <h1 class="hero__title" id="pageTitle">
+                <span>寝室锁门</span><span>倒计时</span>
+              </h1>
+            </div>
+
+            <aside
+              class="curfew-dial"
+              id="curfewDial"
+              role="img"
+              aria-label="每日锁门时间 23:30，北京时间"
+            >
+              <div class="curfew-dial__face" aria-hidden="true">
+                <span class="curfew-dial__kicker" id="dialKicker">每日锁门</span>
+                <strong class="curfew-dial__time" id="dialTime">23:30</strong>
+                <span class="curfew-dial__rule"></span>
+                <span class="curfew-dial__zone">北京时间 <span lang="en">UTC+8</span></span>
+              </div>
+            </aside>
+          </div>
+
+          <div class="countdown-stage" id="countdownStage">
+            <div class="countdown-view" id="countdownView">
+              <p class="hero__sentence" id="heroSentence">
+                <span class="hero__prompt">曾昭羲同学请于</span>
+                <span
+                  class="timer-board"
+                  id="timerBoard"
+                  role="timer"
+                  aria-live="off"
+                  aria-label="距离锁门还有 0 小时 0 分钟 0 秒 0 毫秒"
+                >
+                  <span class="timer-main" aria-hidden="true">
+                    <span id="timerHours">00</span><span class="timer-sep">:</span><span id="timerMinutes">00</span><span class="timer-sep">:</span><span id="timerSeconds">00</span>
+                  </span>
+                  <span class="timer-ms" aria-hidden="true"><span class="timer-dot">.</span><span id="timerMilliseconds">000</span></span>
+                </span>
+                <span class="hero__tail">内回寝。</span>
+              </p>
+            </div>
+
+            <div class="ended-view" id="endedView" hidden>
+              <p class="ended-view__eyebrow">
+                <span>倒计时结束</span>
+                <span class="ended-view__slash" aria-hidden="true">/</span>
+                <span>门禁已生效</span>
+              </p>
+              <h2 class="end-message" id="endMessage"><span class="end-message__name">曾昭羲</span><span class="end-message__rest">你别回来了。</span></h2>
+              <div class="ended-view__meta">
+                <span class="stamp" aria-hidden="true">已锁门</span>
+                <span class="ended-view__time">锁门时间 <strong id="endedTime">23:30</strong> · 北京时间</span>
+                <button class="text-btn" id="restartBtn" type="button">重新计时</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="deadline-row">
+            <p class="deadline-row__main">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span class="status-label" id="statusLabel">下一次锁门</span>
+              <span class="deadline-row__slash" aria-hidden="true">/</span>
+              <span class="deadline-when" id="deadlineWhen">今天 23:30 锁门 · 北京时间</span>
+            </p>
+            <p class="deadline-row__note">按设备时钟换算至北京时间（UTC+8）</p>
+          </div>
+        </section>
+
+        <section class="settings" aria-labelledby="settingsTitle">
+          <div class="settings__intro">
+            <p class="settings__kicker" lang="en">CURFEW SETTINGS</p>
+            <h2 class="settings__title" id="settingsTitle">设置每日锁门时间</h2>
+            <p class="settings__hint">修改即生效，并自动记住</p>
+          </div>
+
+          <div class="time-picker" role="group" aria-label="每日锁门时间，北京时间，24 小时制">
+            <span class="select-shell">
+              <label class="sr-only" for="lockHour">锁门小时（0 到 23 时）</label>
+              <select id="lockHour" name="lockHour" aria-label="锁门小时，24 小时制，北京时间"></select>
+              <span class="select-shell__chevron" aria-hidden="true"></span>
+            </span>
+            <span class="time-picker__colon" aria-hidden="true">:</span>
+            <span class="select-shell">
+              <label class="sr-only" for="lockMinute">锁门分钟（0 到 59 分）</label>
+              <select id="lockMinute" name="lockMinute" aria-label="锁门分钟，北京时间"></select>
+              <span class="select-shell__chevron" aria-hidden="true"></span>
+            </span>
+          </div>
+
+          <div class="quick-times" role="group" aria-label="常用锁门时间">
+            <button class="preset-btn" type="button" data-time="22:30" aria-pressed="false">22:30</button>
+            <button class="preset-btn" type="button" data-time="23:00" aria-pressed="false">23:00</button>
+            <button class="preset-btn" type="button" data-time="23:30" aria-pressed="false">23:30</button>
+            <button class="preset-btn" type="button" data-time="00:00" aria-pressed="false">00:00</button>
+          </div>
+
+          <div class="settings__actions">
+            <button class="btn" id="testBtn" type="button">试一下 · 1 分钟后</button>
+            <button class="btn btn--accent" id="shareBtn" type="button"><span id="shareLabel">复制分享链接</span></button>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <p class="footer__left">
+          <span>以北京时间（UTC+8）为准</span>
+          <span class="footer__dot" aria-hidden="true">·</span>
+          <span>最后 10 分钟倒计时变红</span>
+        </p>
+        <p class="footer__right" lang="en">DORM CURFEW NOTICE <span aria-hidden="true">/</span> <span id="footerYear">2026</span></p>
+      </footer>
+    </div>
+
+    <div class="sr-only" id="phaseAnnouncer" role="status" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>
