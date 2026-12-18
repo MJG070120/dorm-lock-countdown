@@ -5,8 +5,15 @@
   if (!DormTime) return;
 
   const DEFAULT_LOCK_TIME = '23:30';
-  const STORAGE_KEY = 'dorm-lock-countdown:lock-time:v1';
-  const FEEDBACK_RESET_MS = 2400;
+  const ADMIN_TOKEN_KEY = 'dorm-lock-countdown:admin-token:v1';
+  const SYNC_INTERVAL_MS = 30 * 1000;
+  const SITE = Object.freeze({
+    owner: 'MJG070120',
+    repo: 'dorm-lock-countdown',
+    branch: 'main',
+    configPath: 'config.json',
+    rawConfigUrl: 'https://raw.githubusercontent.com/MJG070120/dorm-lock-countdown/main/config.json',
+  });
 
   const byId = (id) => document.getElementById(id);
 
@@ -15,7 +22,6 @@
     beijingClock: byId('beijingClock'),
     beijingDate: byId('beijingDate'),
     footerYear: byId('footerYear'),
-    countdownStage: byId('countdownStage'),
     countdownView: byId('countdownView'),
     endedView: byId('endedView'),
     timerBoard: byId('timerBoard'),
@@ -30,12 +36,24 @@
     deadlineWhen: byId('deadlineWhen'),
     endedTime: byId('endedTime'),
     restartBtn: byId('restartBtn'),
+    viewerPanel: byId('viewerPanel'),
+    viewerTime: byId('viewerTime'),
+    adminPanel: byId('adminPanel'),
+    adminHint: byId('adminHint'),
     lockHour: byId('lockHour'),
     lockMinute: byId('lockMinute'),
     presetButtons: Array.from(document.querySelectorAll('.preset-btn')),
     testBtn: byId('testBtn'),
-    shareBtn: byId('shareBtn'),
-    shareLabel: byId('shareLabel'),
+    logoutBtn: byId('logoutBtn'),
+    saveBtn: byId('saveBtn'),
+    adminEntryBtn: byId('adminEntryBtn'),
+    adminDialog: byId('adminDialog'),
+    adminLoginForm: byId('adminLoginForm'),
+    adminDialogClose: byId('adminDialogClose'),
+    adminLoginCancel: byId('adminLoginCancel'),
+    adminToken: byId('adminToken'),
+    adminLoginMessage: byId('adminLoginMessage'),
+    adminLoginSubmit: byId('adminLoginSubmit'),
     phaseAnnouncer: byId('phaseAnnouncer'),
   };
 
@@ -48,8 +66,14 @@
     rafId: null,
     lastCopyKey: '',
     lastAriaSecond: null,
-    shareResetTimer: null,
     announceTimer: null,
+    config: { lockTime: DEFAULT_LOCK_TIME, updatedAt: null, updatedBy: null },
+    adminToken: null,
+    admin: false,
+    saving: false,
+    loggingIn: false,
+    syncInFlight: false,
+    formDirty: false,
   };
 
   function setText(element, value) {
@@ -80,60 +104,39 @@
     }
   }
 
-  function readStoredTime() {
+  function readAdminToken() {
     try {
-      return window.localStorage.getItem(STORAGE_KEY);
+      return window.sessionStorage.getItem(ADMIN_TOKEN_KEY);
     } catch (error) {
       return null;
     }
   }
 
-  function storeTime(timeText) {
+  function storeAdminToken(token) {
     try {
-      window.localStorage.setItem(STORAGE_KEY, timeText);
+      window.sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
     } catch (error) {
-      /* 无痕模式或禁用了存储时，页面仍可正常使用。 */
+      /* 禁用存储时仍可在本次页面会话中管理，刷新后需要重新验证。 */
     }
   }
 
-  function readInitialTime() {
-    let queryTime = null;
+  function clearAdminToken() {
     try {
-      queryTime = new URLSearchParams(window.location.search).get('time');
+      window.sessionStorage.removeItem(ADMIN_TOKEN_KEY);
     } catch (error) {
-      queryTime = null;
-    }
-
-    const parsedQuery = DormTime.parseLockTime(queryTime);
-    if (parsedQuery) return parsedQuery.text;
-
-    const parsedStored = DormTime.parseLockTime(readStoredTime());
-    if (parsedStored) return parsedStored.text;
-
-    return DEFAULT_LOCK_TIME;
-  }
-
-  function buildUrlWithTime(timeText) {
-    const url = new URL(window.location.href);
-    url.searchParams.set('time', timeText);
-    return url;
-  }
-
-  function syncUrl(timeText) {
-    try {
-      const url = buildUrlWithTime(timeText);
-      window.history.replaceState(window.history.state, '', url.toString());
-    } catch (error) {
-      /* file:// 等环境不支持修改地址时忽略即可。 */
+      /* 忽略存储不可用。 */
     }
   }
 
-  function updatePresetState() {
-    ui.presetButtons.forEach(function markPreset(button) {
-      const active = button.dataset.time === state.lockText;
-      button.classList.toggle('is-active', active);
-      button.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
+  function normalizeConfig(data) {
+    if (!data || typeof data !== 'object') return null;
+    const parsed = DormTime.parseLockTime(data.lockTime);
+    if (!parsed) return null;
+    return {
+      lockTime: parsed.text,
+      updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
+      updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : null,
+    };
   }
 
   function updateClock(now) {
@@ -257,15 +260,25 @@
   }
 
   /**
-   * 应用新的锁门时间。所有入口（下拉框、快捷时间、测试、重新计时）都走这里。
+   * 应用已经保存的共享配置。普通访客只能通过这个入口收到新时间；
+   * 页面没有让访客直接修改倒计时或写入配置的入口。
    */
-  function applyLockTime(timeText, options) {
+  function applyConfig(rawConfig, options) {
     const settings = options || {};
-    const parsed = DormTime.parseLockTime(timeText);
-    if (!parsed) return false;
+    const config = normalizeConfig(rawConfig);
+    if (!config) return false;
+
+    const previousLockText = state.lockText;
+    const isFirstRender = state.phase === '';
+    const changed = isFirstRender || config.lockTime !== state.lockText;
+    state.config = config;
+    setText(ui.viewerTime, config.lockTime);
+
+    if (!changed) return false;
 
     cancelScheduledFrame();
 
+    const parsed = DormTime.parseLockTime(config.lockTime);
     const now = Date.now();
     state.hour = parsed.hour;
     state.minute = parsed.minute;
@@ -275,151 +288,614 @@
     state.lastAriaSecond = null;
     state.lastCopyKey = '';
 
-    ui.lockHour.value = String(parsed.hour);
-    ui.lockMinute.value = String(parsed.minute);
     ui.dialTime.textContent = parsed.text;
     ui.endedTime.textContent = parsed.text;
-    updatePresetState();
-    storeTime(parsed.text);
-    if (!settings.skipUrl) syncUrl(parsed.text);
-
     updateClock(now);
+
     const nextPhase = DormTime.classifyRemaining(state.targetMs - now);
     setPhase(nextPhase, { announce: false });
     renderRemaining(state.targetMs - now, now);
-
-    if (settings.announce) {
-      if (nextPhase === 'urgent') {
-        announce(`锁门时间已设为 ${parsed.text}（北京时间），现在已进入最后十分钟。`);
-      } else if (settings.reason === 'restart') {
-        const dayLabel = DormTime.relativeDayLabel(now, state.targetMs);
-        announce(`倒计时已重新开始。下一次锁门是${dayLabel} ${parsed.text}（北京时间）。`);
-      } else {
-        announce(`锁门时间已设为 ${parsed.text}（北京时间）。`);
-      }
-    }
-
     requestNextFrame();
+
+    if (settings.announce && previousLockText !== parsed.text) {
+      announce(`管理员已将锁门时间更新为 ${parsed.text}（北京时间）。`);
+    }
     return true;
   }
 
-  function handleSelectChange() {
+  function rearmCountdown(options) {
+    const settings = options || {};
+    cancelScheduledFrame();
+
+    const now = Date.now();
+    state.targetMs = DormTime.nextDeadline(now, state.hour, state.minute);
+    state.phase = '';
+    state.lastAriaSecond = null;
+    state.lastCopyKey = '';
+
+    const nextPhase = DormTime.classifyRemaining(state.targetMs - now);
+    setPhase(nextPhase, { announce: false });
+    renderRemaining(state.targetMs - now, now);
+    requestNextFrame();
+
+    if (settings.announce) announce('倒计时已重新开始。');
+  }
+
+  /* ---------- 管理员界面与草稿状态 ---------- */
+
+  function readDraftText() {
     const hour = Number(ui.lockHour.value);
     const minute = Number(ui.lockMinute.value);
-    if (!Number.isInteger(hour) || !Number.isInteger(minute)) return;
+    if (!Number.isInteger(hour) || !Number.isInteger(minute)) return null;
     try {
-      applyLockTime(DormTime.formatLockTime(hour, minute), { announce: true });
+      return DormTime.formatLockTime(hour, minute);
     } catch (error) {
-      /* 选项都是页面生成的合法值，此处只防御异常 DOM 状态。 */
+      return null;
     }
   }
 
-  function handleTestClick() {
-    const testTime = DormTime.nextTestTime(Date.now());
-    applyLockTime(testTime.text, { announce: false });
-    announce(`已设为约 1 分钟后锁门（北京时间 ${testTime.text}），现在已进入最后十分钟。`);
+  function setAdminHint(text, tone) {
+    setText(ui.adminHint, text);
+    ui.adminHint.classList.remove('is-pending', 'is-success', 'is-error');
+    if (tone) ui.adminHint.classList.add(`is-${tone}`);
   }
 
-  function handleRestartClick() {
-    applyLockTime(state.lockText, { announce: true, reason: 'restart' });
+  function updatePresetState() {
+    const draft = readDraftText() || state.lockText;
+    ui.presetButtons.forEach(function markPreset(button) {
+      const active = button.dataset.time === draft;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
   }
 
-  function legacyCopy(text) {
-    const helper = document.createElement('textarea');
-    helper.value = text;
-    helper.setAttribute('readonly', '');
-    helper.setAttribute('aria-hidden', 'true');
-    helper.style.position = 'fixed';
-    helper.style.top = '0';
-    helper.style.left = '-9999px';
-    helper.style.opacity = '0';
-    document.body.appendChild(helper);
-    helper.focus();
-    helper.select();
+  function syncAdminControls() {
+    const draft = readDraftText();
+    const dirty = Boolean(draft && draft !== state.lockText);
+    state.formDirty = dirty;
 
-    let copied = false;
-    try {
-      copied = document.execCommand('copy');
-    } catch (error) {
-      copied = false;
+    ui.lockHour.disabled = state.saving;
+    ui.lockMinute.disabled = state.saving;
+    ui.presetButtons.forEach(function markDisabled(button) {
+      button.disabled = state.saving;
+    });
+    ui.testBtn.disabled = state.saving;
+    ui.logoutBtn.disabled = state.saving;
+    ui.saveBtn.disabled = state.saving || !dirty;
+    ui.saveBtn.textContent = state.saving ? '正在保存…' : '保存并同步';
+    updatePresetState();
+  }
+
+  function updateDraftDirty() {
+    syncAdminControls();
+    if (!state.admin || state.saving) return;
+    updatePresetState();
+
+    const draft = readDraftText();
+    const dirty = Boolean(draft && draft !== state.lockText);
+    if (dirty) {
+      setAdminHint(`待保存：${draft} · 保存后才会同步给所有访客`, 'pending');
+    } else {
+      setAdminHint('保存后会同步给所有访客');
+    }
+  }
+
+  function syncAdminDraftFromConfig() {
+    state.saving = false;
+    ui.lockHour.value = String(state.hour);
+    ui.lockMinute.value = String(state.minute);
+    state.formDirty = false;
+    syncAdminControls();
+    if (state.admin) setAdminHint('保存后会同步给所有访客');
+  }
+
+  function enterAdminMode(token, config, configSha) {
+    state.adminToken = token;
+    state.admin = true;
+    state.saving = false;
+    state.configSha = configSha;
+
+    ui.viewerPanel.hidden = true;
+    ui.adminPanel.hidden = false;
+    ui.adminEntryBtn.hidden = true;
+
+    if (config) applyConfig(config, { announce: false });
+    syncAdminDraftFromConfig();
+    updatePresetState();
+  }
+
+  function exitAdminMode(options) {
+    const settings = options || {};
+    state.admin = false;
+    state.adminToken = null;
+    state.configSha = null;
+    state.saving = false;
+    state.formDirty = false;
+    clearAdminToken();
+
+    ui.adminToken.value = '';
+    ui.adminPanel.hidden = true;
+    ui.viewerPanel.hidden = false;
+    ui.adminEntryBtn.hidden = false;
+    syncAdminDraftFromConfig();
+
+    if (!settings.silent) {
+      announce('已退出管理员设置，页面回到只读模式。');
+      ui.adminEntryBtn.focus();
     }
 
-    helper.remove();
-    return copied;
+    syncSharedConfig({ announce: false });
   }
 
-  function resetShareButton() {
-    window.clearTimeout(state.shareResetTimer);
-    state.shareResetTimer = null;
-    ui.shareLabel.textContent = '复制分享链接';
-    ui.shareBtn.classList.remove('is-success');
-  }
+  /* ---------- GitHub API ---------- */
 
-  function showShareFeedback(ok) {
-    window.clearTimeout(state.shareResetTimer);
-    ui.shareLabel.textContent = ok ? '链接已复制 ✓' : '请复制地址栏链接';
-    ui.shareBtn.classList.toggle('is-success', ok);
-    state.shareResetTimer = window.setTimeout(resetShareButton, FEEDBACK_RESET_MS);
-  }
+  async function fetchWithTimeout(url, options, timeoutMs) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(function abortRequest() {
+      controller.abort();
+    }, timeoutMs || 8000);
 
-  async function handleShareClick() {
-    resetShareButton();
-    let shareUrl;
     try {
-      shareUrl = buildUrlWithTime(state.lockText).toString();
+      return await window.fetch(url, { ...options, signal: controller.signal });
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  async function fetchConfigFromUrl(url) {
+    let response;
+    try {
+      response = await fetchWithTimeout(
+        url,
+        { method: 'GET', cache: 'no-store', headers: { Accept: 'application/json' } },
+        6500,
+      );
     } catch (error) {
-      showShareFeedback(false);
-      announce('无法生成分享链接，请手动复制地址栏中的链接。');
+      throw new Error('config_network');
+    }
+
+    if (!response.ok) throw new Error(`config_http_${response.status}`);
+
+    let data;
+    try {
+      data = await response.json();
+    } catch (error) {
+      throw new Error('config_json');
+    }
+
+    const config = normalizeConfig(data);
+    if (!config) throw new Error('config_invalid');
+    return config;
+  }
+
+  async function syncSharedConfig(options) {
+    const settings = options || {};
+    if (state.syncInFlight || state.admin) return false;
+
+    state.syncInFlight = true;
+    let config = null;
+
+    try {
+      const cacheBust = Date.now();
+      try {
+        config = await fetchConfigFromUrl(`${SITE.rawConfigUrl}?cb=${cacheBust}`);
+      } catch (error) {
+        config = null;
+      }
+
+      if (!config) {
+        try {
+          config = await fetchConfigFromUrl(`./${SITE.configPath}?cb=${cacheBust}`);
+        } catch (error) {
+          config = null;
+        }
+      }
+
+      if (!config) return false;
+      if (state.admin) return false;
+
+      const changed = config.lockTime !== state.lockText;
+      applyConfig(config, {
+        announce: settings.announce === true && changed && state.phase !== '',
+      });
+      return changed;
+    } finally {
+      state.syncInFlight = false;
+    }
+  }
+
+  async function githubRequest(endpoint, options, token) {
+    const settings = options || {};
+    const headers = {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${token}`,
+      'X-GitHub-Api-Version': '2022-11-28',
+    };
+    if (settings.body) headers['Content-Type'] = 'application/json';
+
+    let response;
+    try {
+      response = await fetchWithTimeout(
+        `https://api.github.com${endpoint}`,
+        {
+          method: settings.method || 'GET',
+          headers,
+          body: settings.body,
+          cache: 'no-store',
+        },
+        14000,
+      );
+    } catch (error) {
+      return { ok: false, status: 0, data: null, network: true };
+    }
+
+    let data = null;
+    try {
+      data = await response.json();
+    } catch (error) {
+      data = null;
+    }
+
+    return { ok: response.ok, status: response.status, data, network: false };
+  }
+
+  function apiFailureMessage(result) {
+    if (!result || result.network || result.status === 0) {
+      return '无法连接 GitHub，请检查网络后重试。';
+    }
+    if (result.status === 401) {
+      return '令牌无效或已过期，请重新检查后再试。';
+    }
+    if (result.status === 403) {
+      return '令牌被 GitHub 拒绝（403）。请确认它属于你的账号，并拥有本仓库 Contents 的读写权限；也可能是操作过于频繁，请稍后重试。';
+    }
+    if (result.status === 404) {
+      return '找不到仓库或令牌无权访问。请确认令牌已授权给 MJG070120/dorm-lock-countdown。';
+    }
+    return `请求失败（GitHub 返回 ${result.status}），请稍后重试。`;
+  }
+
+  function decodeBase64Utf8(encoded) {
+    const binary = window.atob(String(encoded).replace(/\s/g, ''));
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    return new TextDecoder().decode(bytes);
+  }
+
+  function encodeBase64Utf8(text) {
+    const bytes = new TextEncoder().encode(text);
+    let binary = '';
+    for (let index = 0; index < bytes.length; index += 1) {
+      binary += String.fromCharCode(bytes[index]);
+    }
+    return window.btoa(binary);
+  }
+
+  function configFromContents(data) {
+    if (!data || typeof data.content !== 'string') return null;
+    try {
+      const parsed = JSON.parse(decodeBase64Utf8(data.content));
+      return normalizeConfig(parsed);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  async function fetchLatestConfigWithToken(token) {
+    const endpoint = `/repos/${SITE.owner}/${SITE.repo}/contents/${SITE.configPath}?ref=${encodeURIComponent(SITE.branch)}`;
+    const result = await githubRequest(endpoint, { method: 'GET' }, token);
+    if (!result.ok) {
+      if (result.status === 404) {
+        return {
+          ok: false,
+          result,
+          message: '仓库里缺少 config.json，或令牌没有 Contents 读取权限。请确认 config.json 已发布且令牌具有 Contents: Read and write 权限。',
+        };
+      }
+      return { ok: false, result };
+    }
+
+    const config = configFromContents(result.data);
+    if (!config) {
+      return {
+        ok: false,
+        result: { status: result.status, network: false },
+        message: '仓库里的 config.json 格式不正确，暂时无法进入管理。',
+      };
+    }
+
+    return { ok: true, config, sha: result.data.sha };
+  }
+
+  async function authenticateAdmin(rawToken) {
+    const token = String(rawToken || '').trim();
+    if (!token) return { ok: false, message: '请先输入 GitHub 管理员令牌。' };
+    if (/\s/.test(token)) return { ok: false, message: '令牌中不应包含空格或换行，请重新复制。' };
+
+    const repoResult = await githubRequest(`/repos/${SITE.owner}/${SITE.repo}`, { method: 'GET' }, token);
+    if (!repoResult.ok) {
+      return { ok: false, message: apiFailureMessage(repoResult) };
+    }
+
+    const permissions = repoResult.data && repoResult.data.permissions;
+    if (!permissions || permissions.push !== true) {
+      return {
+        ok: false,
+        message: '这个令牌没有本仓库的写入权限。请使用仅限本仓库、Contents 权限为 Read and write 的管理员令牌。',
+      };
+    }
+
+    const latest = await fetchLatestConfigWithToken(token);
+    if (!latest.ok) {
+      return { ok: false, message: latest.message || apiFailureMessage(latest.result) };
+    }
+
+    return { ok: true, config: latest.config, sha: latest.sha };
+  }
+
+  /* ---------- 管理员验证窗口 ---------- */
+
+  function hideLoginMessage() {
+    ui.adminLoginMessage.hidden = true;
+    ui.adminLoginMessage.textContent = '';
+  }
+
+  function showLoginMessage(message) {
+    ui.adminLoginMessage.textContent = message;
+    ui.adminLoginMessage.hidden = false;
+  }
+
+  function setLoginBusy(busy) {
+    state.loggingIn = busy;
+    ui.adminToken.disabled = busy;
+    ui.adminLoginSubmit.disabled = busy;
+    ui.adminLoginCancel.disabled = busy;
+    ui.adminDialogClose.disabled = busy;
+    ui.adminLoginSubmit.textContent = busy ? '正在验证…' : '验证并进入管理';
+  }
+
+  function resetAdminDialog() {
+    if (state.loggingIn) return;
+    ui.adminToken.value = '';
+    hideLoginMessage();
+    setLoginBusy(false);
+  }
+
+  function openAdminDialog() {
+    if (state.admin) return;
+    resetAdminDialog();
+    if (typeof ui.adminDialog.showModal === 'function') {
+      if (!ui.adminDialog.open) ui.adminDialog.showModal();
+    } else {
+      ui.adminDialog.setAttribute('open', '');
+    }
+    window.requestAnimationFrame(function focusTokenField() {
+      ui.adminToken.focus();
+    });
+  }
+
+  function closeAdminDialog() {
+    if (state.loggingIn) return;
+    if (typeof ui.adminDialog.close === 'function' && ui.adminDialog.open) {
+      ui.adminDialog.close();
+    } else {
+      ui.adminDialog.removeAttribute('open');
+    }
+    resetAdminDialog();
+  }
+
+  async function handleAdminLogin(event) {
+    event.preventDefault();
+    if (state.loggingIn) return;
+
+    const token = ui.adminToken.value.trim();
+    if (!token) {
+      showLoginMessage('请先输入 GitHub 管理员令牌。');
+      ui.adminToken.focus();
       return;
     }
 
-    let copied = false;
-    try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(shareUrl);
-        copied = true;
-      }
-    } catch (error) {
-      copied = false;
+    hideLoginMessage();
+    setLoginBusy(true);
+    const result = await authenticateAdmin(token);
+
+    if (!result.ok) {
+      setLoginBusy(false);
+      showLoginMessage(result.message);
+      ui.adminToken.focus();
+      ui.adminToken.select();
+      return;
     }
 
-    if (!copied) copied = legacyCopy(shareUrl);
+    storeAdminToken(token);
+    ui.adminToken.value = '';
+    setLoginBusy(false);
+    hideLoginMessage();
+    enterAdminMode(token, result.config, result.sha);
+    if (ui.adminDialog.open) ui.adminDialog.close();
+    announce('管理员验证成功，现在可以修改锁门时间。');
+  }
 
-    showShareFeedback(copied);
-    announce(copied ? '分享链接已复制。' : '复制失败，请手动复制地址栏中的链接。');
+  async function restoreAdminSession() {
+    const token = readAdminToken();
+    if (!token) return;
+    const result = await authenticateAdmin(token);
+    if (result.ok) {
+      enterAdminMode(token, result.config, result.sha);
+    } else {
+      clearAdminToken();
+    }
+  }
+
+  async function handleSaveClick() {
+    if (!state.admin || state.saving) return;
+    const draftText = readDraftText();
+    if (!draftText) return;
+    if (draftText === state.lockText) {
+      updateDraftDirty();
+      return;
+    }
+
+    const token = state.adminToken;
+    if (!token) {
+      exitAdminMode();
+      return;
+    }
+
+    state.saving = true;
+    syncAdminControls();
+    setAdminHint('正在保存并同步给所有访客…', 'pending');
+
+    const latest = await fetchLatestConfigWithToken(token);
+    if (!latest.ok) {
+      state.saving = false;
+      syncAdminControls();
+      const message = latest.message || apiFailureMessage(latest.result);
+      setAdminHint(message, 'error');
+      announce(`保存失败：${message}`);
+      return;
+    }
+
+    const newConfig = {
+      lockTime: draftText,
+      updatedAt: new Date().toISOString(),
+      updatedBy: SITE.owner,
+    };
+    const content = `${JSON.stringify(newConfig, null, 2)}\n`;
+    const endpoint = `/repos/${SITE.owner}/${SITE.repo}/contents/${SITE.configPath}`;
+    const putResult = await githubRequest(
+      endpoint,
+      {
+        method: 'PUT',
+        body: JSON.stringify({
+          message: `设置锁门时间为 ${draftText}（北京时间）`,
+          content: encodeBase64Utf8(content),
+          sha: latest.sha,
+          branch: SITE.branch,
+        }),
+      },
+      token,
+    );
+
+    if (!putResult.ok) {
+      state.saving = false;
+      syncAdminControls();
+      let message;
+      if (putResult.status === 401) {
+        message = '令牌已失效，设置尚未保存。请退出管理后重新验证。';
+      } else if (putResult.status === 403) {
+        message = 'GitHub 拒绝写入（403）。请确认令牌有 Contents 读写权限，或稍后重试。';
+      } else if (putResult.status === 409) {
+        message = '远端配置刚刚发生变化（409），请重新点击“保存并同步”。';
+      } else if (putResult.status === 422) {
+        message = 'GitHub 无法处理本次提交（422），设置尚未保存，请稍后重试。';
+      } else {
+        message = apiFailureMessage(putResult);
+      }
+      setAdminHint(message, 'error');
+      announce(`保存失败：${message}`);
+      return;
+    }
+
+    state.saving = false;
+    state.configSha = putResult.data && putResult.data.content ? putResult.data.content.sha : latest.sha;
+    applyConfig(newConfig, { announce: false });
+    syncAdminControls();
+
+    const successMessage = `已保存并同步：${draftText}（北京时间）`;
+    const liveText = `已成功保存。锁门时间已设为 ${draftText}（北京时间）。`;
+    setAdminHint(successMessage, 'success');
+    announce(liveText);
+    if (putResult.data && putResult.data.commit && putResult.data.commit.sha) {
+      ui.adminHint.title = `提交 ${String(putResult.data.commit.sha).slice(0, 7)}`;
+    }
+  }
+
+  function handleTestFillClick() {
+    if (!state.admin || state.saving) return;
+    const testTime = DormTime.nextTestTime(Date.now());
+    ui.lockHour.value = String(testTime.hour);
+    ui.lockMinute.value = String(testTime.minute);
+    updateDraftDirty();
+    announce(`已填入 ${testTime.text}。点击“保存并同步”后才会生效。`);
+  }
+
+  function handleLogoutClick() {
+    if (state.saving) return;
+    exitAdminMode();
+  }
+
+  function handleRestartClick() {
+    rearmCountdown({ announce: true });
   }
 
   function bindEvents() {
-    ui.lockHour.addEventListener('change', handleSelectChange);
-    ui.lockMinute.addEventListener('change', handleSelectChange);
+    ui.lockHour.addEventListener('change', updateDraftDirty);
+    ui.lockMinute.addEventListener('change', updateDraftDirty);
 
     ui.presetButtons.forEach(function bindPreset(button) {
       button.addEventListener('click', function handlePresetClick() {
-        applyLockTime(button.dataset.time, { announce: true });
+        if (!state.admin || state.saving) return;
+        const parsed = DormTime.parseLockTime(button.dataset.time);
+        if (!parsed) return;
+        ui.lockHour.value = String(parsed.hour);
+        ui.lockMinute.value = String(parsed.minute);
+        updateDraftDirty();
       });
     });
 
-    ui.testBtn.addEventListener('click', handleTestClick);
-    ui.shareBtn.addEventListener('click', handleShareClick);
+    ui.testBtn.addEventListener('click', handleTestFillClick);
+    ui.logoutBtn.addEventListener('click', handleLogoutClick);
+    ui.saveBtn.addEventListener('click', handleSaveClick);
     ui.restartBtn.addEventListener('click', handleRestartClick);
+
+    ui.adminEntryBtn.addEventListener('click', openAdminDialog);
+    ui.adminDialogClose.addEventListener('click', closeAdminDialog);
+    ui.adminLoginCancel.addEventListener('click', closeAdminDialog);
+    ui.adminLoginForm.addEventListener('submit', handleAdminLogin);
+
+    ui.adminDialog.addEventListener('cancel', function handleDialogCancel() {
+      resetAdminDialog();
+    });
+    ui.adminDialog.addEventListener('close', function handleDialogClose() {
+      resetAdminDialog();
+    });
+    ui.adminDialog.addEventListener('click', function handleDialogBackdrop(event) {
+      if (event.target === ui.adminDialog) closeAdminDialog();
+    });
 
     document.addEventListener('visibilitychange', function handleVisibilityChange() {
       if (document.hidden) return;
       updateClock(Date.now());
-      if (state.phase === 'ended') return;
-      cancelScheduledFrame();
-      tick();
+      if (state.phase !== 'ended') {
+        cancelScheduledFrame();
+        tick();
+      }
+      if (!state.admin) syncSharedConfig({ announce: true });
     });
   }
 
   function start() {
     populateSelects();
     bindEvents();
-    applyLockTime(readInitialTime(), { announce: false, skipUrl: false });
+
+    applyConfig({ lockTime: DEFAULT_LOCK_TIME, updatedAt: null, updatedBy: null }, { announce: false });
+    syncAdminDraftFromConfig();
+    syncSharedConfig({ announce: false });
+
+    const savedAdminToken = readAdminToken();
+    if (savedAdminToken) restoreAdminSession();
 
     window.setInterval(function keepClockAlive() {
       updateClock(Date.now());
     }, 200);
+
+    window.setInterval(function pollSharedConfig() {
+      if (document.hidden || state.admin) return;
+      syncSharedConfig({ announce: true });
+    }, SYNC_INTERVAL_MS);
   }
 
   start();

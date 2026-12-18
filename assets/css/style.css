@@ -926,6 +926,88 @@ body[data-phase="urgent"] .live-dot {
   line-height: 1.5;
 }
 
+.settings__hint.is-pending {
+  color: var(--accent);
+}
+
+.settings__hint.is-success {
+  color: #9be4b4;
+}
+
+.settings__hint.is-error {
+  color: #ffad9f;
+}
+
+.readonly-time {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 9px;
+  margin-left: 2px;
+  padding: 2px 20px 2px 24px;
+  border-left: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.readonly-time__label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+}
+
+.readonly-time__value {
+  color: var(--paper);
+  font-family: var(--font-num);
+  font-size: 3.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.035em;
+  line-height: 0.9;
+}
+
+.readonly-time__zone {
+  color: var(--live);
+  font-family: var(--font-num);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+.readonly-note {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 0 0 0 auto;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.025em;
+  line-height: 1.65;
+}
+
+.readonly-note strong {
+  color: var(--paper-soft);
+  font-weight: 600;
+}
+
+.readonly-note__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--live);
+  background: rgba(var(--glow-rgb), 0.055);
+}
+
+.readonly-note__icon svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+}
+
 .time-picker {
   display: inline-flex;
   flex: none;
@@ -1104,6 +1186,28 @@ body[data-phase="urgent"] .live-dot {
   color: #c4f3d1;
 }
 
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+  transform: none;
+}
+
+.btn:disabled:hover {
+  border-color: var(--line);
+  background: rgba(246, 237, 223, 0.035);
+}
+
+.btn--accent:disabled:hover {
+  border-color: rgba(var(--glow-rgb), 0.44);
+  background: rgba(var(--glow-rgb), 0.075);
+}
+
+.preset-btn:disabled,
+.select-shell select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 /* ---------- 页脚 ---------- */
 
 .footer {
@@ -1142,6 +1246,269 @@ body[data-phase="urgent"] .live-dot {
   font-weight: 500;
   letter-spacing: 0.18em;
   white-space: nowrap;
+}
+
+.footer__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.footer__admin {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 4px 2px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.footer__admin:hover {
+  border-bottom-color: var(--line-strong);
+  color: var(--paper);
+}
+
+.footer__admin svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+/* ---------- 管理员验证窗口 ---------- */
+
+.admin-dialog {
+  width: min(100% - 32px, 550px);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100svh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse 80% 55% at 100% 0%, rgba(var(--glow-rgb), 0.12), transparent 70%),
+    linear-gradient(155deg, #102337 0%, #0a1826 58%, #081420 100%);
+  box-shadow:
+    0 40px 120px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  color: var(--paper);
+}
+
+.admin-dialog::backdrop {
+  background: rgba(2, 7, 12, 0.78);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.admin-dialog__form {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: clamp(22px, 3.4vw, 32px);
+}
+
+.admin-dialog__head {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.admin-dialog__badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: 1px solid rgba(var(--glow-rgb), 0.42);
+  border-radius: 14px;
+  background: rgba(var(--glow-rgb), 0.1);
+  color: var(--live);
+}
+
+.admin-dialog__kicker {
+  margin: 0 0 4px;
+  color: var(--live);
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  line-height: 1;
+}
+
+.admin-dialog__title {
+  margin: 0;
+  color: var(--paper);
+  font-family: var(--font-serif);
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
+}
+
+.admin-dialog__close {
+  appearance: none;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin-left: auto;
+  padding: 0 0 3px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--paper-soft);
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 23px;
+  line-height: 1;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.admin-dialog__close:hover {
+  border-color: var(--line-strong);
+  background: rgba(246, 237, 223, 0.06);
+  color: var(--paper);
+}
+
+.admin-dialog__desc {
+  margin: 3px 0 2px;
+  color: var(--paper-soft);
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.admin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-field label {
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.035em;
+}
+
+.token-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  outline: none;
+  background: rgba(3, 10, 17, 0.72);
+  color: var(--paper);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 14px;
+  letter-spacing: 0.01em;
+}
+
+.token-input::placeholder {
+  color: rgba(156, 170, 184, 0.58);
+}
+
+.token-input:focus {
+  border-color: rgba(var(--glow-rgb), 0.72);
+  box-shadow: 0 0 0 3px rgba(var(--glow-rgb), 0.12);
+}
+
+.admin-hint {
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+
+.form-message {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 100, 86, 0.35);
+  border-radius: 10px;
+  background: rgba(255, 100, 86, 0.09);
+  color: #ffc3b9;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.admin-help {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.72;
+}
+
+.admin-help summary {
+  min-height: 24px;
+  color: var(--paper-soft);
+  cursor: pointer;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.admin-help summary:hover {
+  color: var(--paper);
+}
+
+.admin-help p {
+  margin: 9px 0 0;
+}
+
+.admin-help ol {
+  margin: 5px 0 0;
+  padding-left: 1.4em;
+}
+
+.admin-help li + li {
+  margin-top: 4px;
+}
+
+.admin-help a {
+  color: var(--live);
+  text-underline-offset: 3px;
+}
+
+.admin-help strong {
+  color: var(--paper-soft);
+  font-weight: 600;
+}
+
+.admin-help code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(246, 237, 223, 0.07);
+  color: var(--paper-soft);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+}
+
+.admin-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 3px;
 }
 
 /* ---------- 动效 ---------- */
@@ -1210,6 +1577,17 @@ body[data-phase="urgent"] .live-dot {
 
   .quick-times {
     justify-content: flex-start;
+  }
+
+  .settings--viewer .readonly-time {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .settings--viewer .readonly-note {
+    flex: 1 1 100%;
+    margin-left: 0;
   }
 }
 
@@ -1424,6 +1802,47 @@ body[data-phase="urgent"] .live-dot {
     flex: 1 1 0;
     min-height: 46px;
     padding: 0 10px;
+  }
+
+  .settings--admin .settings__actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .readonly-time {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    border-left: 0;
+  }
+
+  .readonly-time__value {
+    font-size: 2.75rem;
+  }
+
+  .settings--viewer .readonly-note {
+    margin-left: 0;
+  }
+
+  .footer__end {
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px 10px;
+  }
+
+  .admin-dialog__form {
+    gap: 12px;
+    padding: 22px;
+  }
+
+  .admin-dialog__title {
+    font-size: 27px;
+  }
+
+  .admin-dialog__actions .btn {
+    flex: 1 1 0;
+    min-height: 46px;
   }
 
   .end-message {
