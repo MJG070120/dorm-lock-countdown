@@ -478,14 +478,14 @@
     try {
       const cacheBust = Date.now();
       try {
-        config = await fetchConfigFromUrl(`${SITE.rawConfigUrl}?cb=${cacheBust}`);
+        config = await fetchConfigFromUrl(`./${SITE.configPath}?cb=${cacheBust}`);
       } catch (error) {
         config = null;
       }
 
       if (!config) {
         try {
-          config = await fetchConfigFromUrl(`./${SITE.configPath}?cb=${cacheBust}`);
+          config = await fetchConfigFromUrl(`${SITE.rawConfigUrl}?cb=${cacheBust}`);
         } catch (error) {
           config = null;
         }
@@ -716,6 +716,9 @@
     enterAdminMode(token, result.config, result.sha);
     if (ui.adminDialog.open) ui.adminDialog.close();
     announce('管理员验证成功，现在可以修改锁门时间。');
+    window.requestAnimationFrame(function focusAdminPanel() {
+      ui.adminPanel.focus({ preventScroll: true });
+    });
   }
 
   async function restoreAdminSession() {

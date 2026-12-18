@@ -5,7 +5,7 @@
 
 @font-face {
   font-family: "Noto Serif SC";
-  src: url("../fonts/noto-serif-sc-700.woff2") format("woff2");
+  src: url("../fonts/noto-serif-sc-700.woff2?v=20261219b") format("woff2");
   font-style: normal;
   font-weight: 700;
   font-display: swap;
@@ -13,7 +13,7 @@
 
 @font-face {
   font-family: "Noto Serif SC";
-  src: url("../fonts/noto-serif-sc-900.woff2") format("woff2");
+  src: url("../fonts/noto-serif-sc-900.woff2?v=20261219b") format("woff2");
   font-style: normal;
   font-weight: 900;
   font-display: swap;
@@ -21,7 +21,7 @@
 
 @font-face {
   font-family: "Barlow Condensed";
-  src: url("../fonts/barlow-condensed-500.woff2") format("woff2");
+  src: url("../fonts/barlow-condensed-500.woff2?v=20261219b") format("woff2");
   font-style: normal;
   font-weight: 500;
   font-display: swap;
@@ -29,7 +29,7 @@
 
 @font-face {
   font-family: "Barlow Condensed";
-  src: url("../fonts/barlow-condensed-600.woff2") format("woff2");
+  src: url("../fonts/barlow-condensed-600.woff2?v=20261219b") format("woff2");
   font-style: normal;
   font-weight: 600;
   font-display: swap;
@@ -889,6 +889,10 @@ body[data-phase="urgent"] .live-dot {
   background: var(--live);
   opacity: 0.85;
   transition: background 0.3s ease;
+}
+
+.settings--admin:focus {
+  outline: none;
 }
 
 .settings__intro {
